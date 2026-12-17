@@ -1,0 +1,31 @@
+{
+  "name": "resonance",
+  "productName": "Resonance",
+  "version": "1.0.0",
+  "description": "Frequency resonance generator: Solfeggio, Schumann, binaural, Rife and custom tones with a living visualizer.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.local.resonance",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.png"
+    }
+  }
+}

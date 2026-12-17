@@ -1,0 +1,191 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Resonance</title>
+<style>
+:root{--bg:#080a14;--t:#e6e9f8;--m:#8a90b4;--a:#7ff0d2;--line:rgba(255,255,255,.09)}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:1fr 372px;background:radial-gradient(1100px 800px at 28% 15%,rgba(22,26,66,.78),rgba(8,10,20,.7));color:var(--t);font:14px 'Segoe UI Variable Text','Segoe UI',system-ui;overflow:hidden;user-select:none}
+#drag{position:fixed;inset:0 0 auto 0;height:32px;-webkit-app-region:drag}
+main{position:relative;margin:40px 0 16px 16px;border-radius:24px;overflow:hidden;background:#05060d;box-shadow:0 0 0 1px var(--line),0 30px 80px rgba(0,0,0,.5)}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#ov{position:absolute;inset:auto 0 28px 0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#hz{font:300 56px/1 'Segoe UI Variable Display','Segoe UI Light','Segoe UI';letter-spacing:-1px}
+#hz small{font-size:18px;color:var(--m);margin-left:6px}
+#sub{color:var(--m);height:18px}
+#play{pointer-events:auto;margin-top:12px;width:68px;height:68px;border-radius:50%;border:1px solid rgba(127,240,210,.5);background:rgba(127,240,210,.1);color:var(--a);font-size:24px;cursor:pointer;backdrop-filter:blur(12px);transition:.25s;box-shadow:0 0 30px rgba(127,240,210,.15)}
+#play:hover{box-shadow:0 0 50px rgba(127,240,210,.4);transform:scale(1.05)}
+#play.on{background:rgba(127,240,210,.22)}
+aside{margin:40px 16px 16px 0;padding:22px;border-radius:24px;background:rgba(255,255,255,.04);box-shadow:0 0 0 1px var(--line);backdrop-filter:blur(30px);overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font:600 22px 'Segoe UI Variable Display','Segoe UI';letter-spacing:.3px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:14px;background:rgba(0,0,0,.3)}
+#tabs button{border:0;background:none;color:var(--m);padding:8px 0;border-radius:10px;cursor:pointer;font:inherit;transition:.2s}
+#tabs button.on{background:rgba(255,255,255,.1);color:var(--t)}
+#chips{display:flex;flex-wrap:wrap;gap:6px}
+#chips button{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--t);padding:6px 11px;border-radius:99px;cursor:pointer;font:inherit;transition:.2s}
+#chips button:hover{border-color:var(--a)}#chips button.on{background:rgba(127,240,210,.16);border-color:var(--a)}
+.r{display:flex;justify-content:space-between;align-items:center;margin-top:6px;color:var(--m)}
+.r span{color:var(--t)}
+input[type=range]{width:100%;accent-color:var(--a);margin:4px 0}
+input[type=number],select{background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--t);border-radius:8px;padding:4px 8px;font:inherit}
+input[type=number]{width:90px}
+#note{margin:auto 0 0;color:var(--m);font-size:12px;line-height:1.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+h2{margin:12px 0 0;font:600 15px 'Segoe UI Variable Display','Segoe UI'}
+.r div{display:flex;gap:6px;align-items:center}input.sm{width:64px!important}
+#gb{border:1px solid var(--a);background:rgba(127,240,210,.12);color:var(--a);border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit}
+#amb{display:grid;gap:6px}#amb .a{display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:center}
+#amb button{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--t);padding:6px 0;border-radius:99px;cursor:pointer;font:inherit;transition:.2s}
+#amb button:hover{border-color:var(--a)}#amb button.on{background:rgba(127,240,210,.16);border-color:var(--a)}
+</style></head><body>
+<div id="drag"></div>
+<main><canvas id="cv"></canvas>
+<div id="ov"><div id="hz"></div><div id="sub"></div><button id="play" aria-label="Play or stop">&#9654;</button></div></main>
+<aside><h1>Resonance</h1><div id="tabs"></div><div id="chips"></div><div id="ctl"></div>
+<p id="note">Use headphones for binaural beats and start quietly. Tones are for relaxation and self-regulation, not medical treatment. "Rife" frequencies have no scientific evidence of curing disease. Visuals move slowly and never flash. Press Space to play or stop.</p></aside>
+<script>
+const $=s=>document.querySelector(s);
+const S={carrier:136.1,beat:7.83,pulse:0,warm:3,breath:.3,noise:0,vol:.25,wave:'sine'};
+// preset: [label, carrier Hz, binaural beat Hz, isochronic pulse Hz]
+const P={
+ Solfeggio:[['174 Grounding',174,0,0],['285 Restoring',285,0,0],['396 Release',396,0,0],['417 Change',417,0,0],['528 Warmth',528,0,0],['639 Connection',639,0,0],['741 Clarity',741,0,0],['852 Intuition',852,0,0],['963 Crown',963,0,0]],
+ Schumann:[['7.83 Base',136.1,7.83,0],['14.3',136.1,14.3,0],['20.8',136.1,20.8,0],['27.3',136.1,27.3,0],['33.8',136.1,33.8,0],['7.83 Pulse',136.1,0,7.83]],
+ Binaural:[['Delta 2.5',100,2.5,0],['Theta 6',150,6,0],['Alpha 10',200,10,0],['Beta 18',200,18,0],['Gamma 40',250,40,0]],
+ Rife:[['465',465,0,0],['727',727,0,0],['787',787,0,0],['880',880,0,0],['2127',2127,0,0],['2489',2489,0,0]]
+};
+const SL=[['beat','Binaural beat',' Hz',0,40,.01],['pulse','Isochronic pulse',' Hz',0,40,.01],['warm','Warmth (humming harmonics)','',1,8,1],['breath','Breath','',0,1,.01],['noise','Soft noise','',0,1,.01],['vol','Volume','',0,.6,.01]];
+$('#ctl').innerHTML=`<div class=r><label>Carrier tone</label><div><input id=cn type=number min=20 max=12000 step=.1> Hz</div></div><input id=cs type=range min=0 max=1000>`
++SL.map(([k,n,u,a,b,s])=>`<div class=r><label>${n}</label><div><input class=sm type=number id=n-${k} min=${a} max=${b} step=${s}>${u.trim()}</div></div><input type=range id=s-${k} min=${a} max=${b} step=${s}>`).join('')
++`<div class=r><label>Waveform</label><select id=wv><option>sine<option>triangle</select></div><div class=r><label>Sleep timer</label><div><select id=tmr><option value=0>Off<option value=10>10 min<option value=20>20 min<option value=30>30 min<option value=60>60 min</select> <span id=left></span></div></div><h2>Sweep and glide</h2><div class=r><label>Sweep carrier</label><input type=checkbox id=sw></div><div class=r><label>From / to</label><div><input class=sm type=number id=sf value=100><input class=sm type=number id=st value=300> Hz</div></div><div class=r><label>Full cycle</label><div><input class=sm type=number id=sp value=60> s</div></div><div class=r><label>Glide to</label><div><input class=sm type=number id=gt value=432> Hz in <input class=sm type=number id=gd value=30> s <button id=gb>Go</button></div></div><h2>Ambience</h2><div id=amb></div>`;
+
+let ctx,master,an,noiseG,amb,BR,WH,V=null,playing=false,end=0,fading=false;
+function init(){
+ ctx=new AudioContext();master=ctx.createGain();master.gain.value=S.vol;
+ const cp=ctx.createDynamicsCompressor();an=ctx.createAnalyser();an.fftSize=1024;
+ master.connect(cp);amb=ctx.createGain();amb.connect(cp);cp.connect(an);an.connect(ctx.destination);
+ const n=ctx.sampleRate*6,b=ctx.createBuffer(2,n,ctx.sampleRate);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0;for(let i=0;i<n;i++){l=(l+.02*(Math.random()*2-1))/1.02;d[i]=l*3.5}}
+ const s=ctx.createBufferSource();s.buffer=b;s.loop=true;noiseG=ctx.createGain();noiseG.gain.value=0;s.connect(noiseG);noiseG.connect(master);s.start();
+}
+function build(){
+ const t=ctx.currentTime,g=ctx.createGain(),br=ctx.createGain(),am=ctx.createGain(),
+  bl=ctx.createOscillator(),bg=ctx.createGain(),pl=ctx.createOscillator(),pg=ctx.createGain();
+ g.gain.setValueAtTime(0,t);g.gain.setTargetAtTime(1,t,.45);
+ bl.frequency.value=.1;bl.connect(bg);bg.connect(br.gain);pl.connect(pg);pg.connect(am.gain);
+ am.connect(br);br.connect(g);g.connect(master);
+ const norm=[...Array(S.warm)].reduce((a,_,i)=>a+1/(i+1)**1.3,0),o=[];
+ for(let s=0;s<2;s++){const p=ctx.createStereoPanner();p.pan.value=s?1:-1;p.connect(am);
+  for(let k=1;k<=S.warm;k++){const x=ctx.createOscillator(),y=ctx.createGain(),w=.5/norm/k**1.3;
+   x.type=S.wave;y.gain.value=w;x.connect(y);y.connect(p);x.start();o.push({x,y,k,s,w})}}
+ bl.start();pl.start();V={g,o,bl,bg,pl,pg,am,br};live();
+}
+function live(){
+ if(!ctx)return;const t=ctx.currentTime;master.gain.setTargetAtTime(fading?0:S.vol,t,fading?2.5:.05);amb.gain.setTargetAtTime(fading?0:1,t,fading?2.5:.1);noiseG.gain.setTargetAtTime(S.noise*.6,t,.1);
+ if(!V)return;
+ V.o.forEach(({x,y,k,s,w})=>{const f=(S.carrier+(s?S.beat:0))*k;x.frequency.setTargetAtTime(f,t,.04);y.gain.setTargetAtTime(f<18000?w:0,t,.04)});
+ const d=S.pulse>0?.4:0,b=S.breath*.35;V.pl.frequency.setTargetAtTime(S.pulse||1,t,.05);
+ V.pg.gain.setTargetAtTime(d,t,.1);V.am.gain.setTargetAtTime(1-d,t,.1);
+ V.bg.gain.setTargetAtTime(b,t,.1);V.br.gain.setTargetAtTime(1-b,t,.1);
+}
+function drop(){const v=V,t=ctx.currentTime;V=null;if(!v)return;v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,.1);
+ setTimeout(()=>{v.o.forEach(({x})=>x.stop());v.bl.stop();v.pl.stop();v.g.disconnect()},900)}
+function rebuild(){if(playing){drop();build()}}
+function toggle(){
+ if(!ctx)init();ctx.resume();
+ if(playing){drop();playing=false;if(!any())end=0}
+ else{fading=false;build();playing=true;arm()}
+ $('#play').innerHTML=playing?'&#10074;&#10074;':'&#9654;';$('#play').classList.toggle('on',playing);if(window.api)api.state(playing);live();
+}
+setInterval(()=>{
+ if(!any()||!end){$('#left').textContent='';return}
+ const l=end-Date.now();$('#left').textContent=Math.max(0,Math.floor(l/6e4))+':'+String(Math.max(0,Math.floor(l/1e3)%60)).padStart(2,'0');
+ if(l<9000&&!fading){fading=true;live()}
+ if(l<=0){if(playing)toggle();ambOff();end=0;fading=false;live()}
+},500);
+
+// UI
+let grp='Schumann';
+function sync(){
+ if(document.activeElement!=$('#cn'))$('#cn').value=S.carrier;$('#cs').value=Math.log(S.carrier/20)/Math.log(600)*1000;
+ SL.forEach(([k])=>{$('#s-'+k).value=S[k];if(document.activeElement!=$('#n-'+k))$('#n-'+k).value=S[k]});
+ $('#hz').innerHTML=`${S.carrier}<small>Hz</small>`;
+ const p=[];if(S.beat)p.push(`binaural ${S.beat} Hz`);if(S.pulse)p.push(`pulse ${S.pulse} Hz`);$('#sub').textContent=p.join('  |  ');
+}
+function chips(){
+ $('#tabs').innerHTML='';$('#chips').innerHTML='';
+ Object.keys(P).forEach(g=>{const b=document.createElement('button');b.textContent=g;b.className=g==grp?'on':'';b.onclick=()=>{grp=g;chips()};$('#tabs').append(b)});
+ P[grp].forEach(([n,c,b,p])=>{const e=document.createElement('button');e.textContent=n;
+  e.onclick=()=>{Object.assign(S,{carrier:c,beat:b,pulse:p});[...$('#chips').children].forEach(x=>x.classList.remove('on'));e.classList.add('on');sync();live()};$('#chips').append(e)});
+}
+$('#cs').oninput=e=>{S.carrier=+(20*600**(e.target.value/1000)).toFixed(2);sync();live()};
+$('#cn').onchange=e=>{S.carrier=Math.min(12000,Math.max(20,+e.target.value||136.1));sync();live()};
+SL.forEach(([k,,,a,b])=>{$('#s-'+k).oninput=e=>{S[k]=+e.target.value;sync();k=='warm'?rebuild():live()};
+ $('#n-'+k).onchange=e=>{S[k]=Math.min(b,Math.max(a,+e.target.value||0));sync();k=='warm'?rebuild():live()}});
+$('#tmr').onchange=()=>{end=0;if(any())arm()};
+$('#wv').onchange=e=>{S.wave=e.target.value;rebuild()};
+$('#play').onclick=toggle;if(window.api)api.onToggle(toggle);
+addEventListener('keydown',e=>{if(e.code=='Space'&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();toggle()}});
+
+// Sweeps and glides (smooth, logarithmic so pitch moves evenly)
+const cl=f=>Math.min(12000,Math.max(20,f||20));let gl=null,sw0=0;
+$('#sw').onchange=()=>{sw0=performance.now();gl=null};
+$('#gb').onclick=()=>{$('#sw').checked=false;gl={a:S.carrier,b:cl(+$('#gt').value),t:performance.now(),d:Math.max(1,+$('#gd').value||30)*1e3}};
+setInterval(()=>{const n=performance.now();
+ if(gl){const u=Math.min(1,(n-gl.t)/gl.d),e=u*u*(3-2*u);S.carrier=+cl(gl.a*(gl.b/gl.a)**e).toFixed(2);if(u>=1)gl=null;sync();live()}
+ else if($('#sw').checked){const a=cl(+$('#sf').value),b=cl(+$('#st').value),p=Math.max(2,+$('#sp').value||60);
+  S.carrier=+cl(a*(b/a)**(.5-.5*Math.cos((n-sw0)/1e3/p*2*Math.PI))).toFixed(2);sync();live()}},50);
+
+// Ambience: synthesised nature beds, each with its own switch and level
+function arm(){if(!end){const m=+$('#tmr').value;end=m?Date.now()+m*6e4:0}}
+function any(){return playing||Object.values(A).some(a=>a.on)}
+function mk(){const f=fn=>{const n=ctx.sampleRate*5,b=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++)fn(b.getChannelData(c),n);return b};
+ WH=f((d,n)=>{for(let i=0;i<n;i++)d[i]=Math.random()*2-1});
+ BR=f((d,n)=>{let l=0;for(let i=0;i<n;i++){l=(l+.02*(Math.random()*2-1))/1.02;d[i]=l*3.5}})}
+const src=b=>{const s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.start(0,Math.random()*3);return s};
+const flt=(t,f,q)=>{const x=ctx.createBiquadFilter();x.type=t;x.frequency.value=f;if(q)x.Q.value=q;return x};
+const lfo=(f,amt,p)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.value=amt;o.connect(g);g.connect(p);o.start();return o};
+const bed=(s,fs,base,o)=>{const g=ctx.createGain();g.gain.value=base;[s,...fs,g].reduce((a,b)=>(a.connect(b),b));g.connect(o);return g};
+const pops=(o,ms,f,v)=>{const id=setInterval(()=>{if(Math.random()>.6)return;const s=ctx.createBufferSource(),b=flt('bandpass',f*(.5+Math.random()*1.5),2),g=ctx.createGain(),t=ctx.currentTime;
+ s.buffer=WH;g.gain.setValueAtTime(v*(.2+Math.random()*.8),t);g.gain.exponentialRampToValueAtTime(.001,t+.04+Math.random()*.06);s.connect(b);b.connect(g);g.connect(o);s.start(t,Math.random());s.stop(t+.15)},ms);return{stop(){clearInterval(id)}}};
+const AMB={
+ Ocean:o=>{const s=src(BR),l=flt('lowpass',600),g=bed(s,[l],.55,o);return[s,lfo(.085,.35,g.gain),lfo(.085,350,l.frequency),lfo(.037,.12,g.gain)]},
+ Rain:o=>{const s=src(WH);bed(s,[flt('highpass',900),flt('lowpass',9000)],.28,o);return[s,pops(o,45,4200,.22)]},
+ Water:o=>{const s=src(WH),b=flt('bandpass',1400,1.1);bed(s,[b],.4,o);return[s,lfo(3.1,500,b.frequency),lfo(5.3,400,b.frequency),lfo(8.7,250,b.frequency)]},
+ Wind:o=>{const s=src(WH),b=flt('bandpass',500,1.3),g=bed(s,[b],.45,o);return[s,lfo(.13,260,b.frequency),lfo(.31,120,b.frequency),lfo(.11,.3,g.gain)]},
+ Air:o=>{const s=src(WH),g=bed(s,[flt('lowpass',1800),flt('highpass',120)],.2,o);return[s,lfo(.05,.05,g.gain)]},
+ Fire:o=>{const s=src(BR),g=bed(s,[flt('lowpass',450)],.5,o);return[s,lfo(.4,.12,g.gain),pops(o,60,1500,.7)]}};
+const A={};
+function ambStop(a){const o=a.o,ns=a.n;o.gain.setTargetAtTime(0,ctx.currentTime,.3);a.o=null;setTimeout(()=>{ns.forEach(x=>x.stop());o.disconnect()},1500)}
+function ambOff(){Object.values(A).forEach(a=>{if(a.on){a.on=false;ambStop(a)}});document.querySelectorAll('#amb button').forEach(b=>b.classList.remove('on'))}
+Object.keys(AMB).forEach(n=>{const a=A[n]={on:false,vol:.5},r=document.createElement('div');r.className='a';
+ r.innerHTML=`<button>${n}</button><input type=range min=0 max=1 step=.01 value=.5 aria-label="${n} volume">`;
+ const [b,s]=r.children;
+ b.onclick=()=>{if(!ctx)init();ctx.resume();if(!BR)mk();
+  if(a.on){a.on=false;ambStop(a);if(!any())end=0}
+  else{const o=ctx.createGain();o.gain.value=0;o.gain.setTargetAtTime(a.vol,ctx.currentTime,.8);o.connect(amb);a.o=o;a.n=AMB[n](o);a.on=true;fading=false;arm()}
+  b.classList.toggle('on',a.on);live()};
+ s.oninput=()=>{a.vol=+s.value;if(a.o)a.o.gain.setTargetAtTime(a.vol,ctx.currentTime,.05)};
+ $('#amb').append(r)});
+
+// Visualizer: slow layered rose curves, driven by pitch (petals, hue) and live audio level. No flashing.
+const cv=$('#cv'),g2=cv.getContext('2d'),td=new Uint8Array(1024);let T=0,lv=.1;
+function fit(){cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio}
+addEventListener('resize',fit);
+function draw(){
+ requestAnimationFrame(draw);const w=cv.width,h=cv.height,R=Math.min(w,h)*.36,d=devicePixelRatio;T+=.005;
+ let l=.12;if(an&&playing){an.getByteTimeDomainData(td);l=0;for(const x of td)l=Math.max(l,Math.abs(x-128)/128)}
+ lv+=(l-lv)*.05;
+ g2.globalCompositeOperation='source-over';g2.fillStyle='rgba(5,6,13,.13)';g2.fillRect(0,0,w,h);
+ g2.globalCompositeOperation='lighter';g2.lineWidth=1.4*d;
+ const n=Math.max(2,3+Math.round(Math.log2(S.carrier/40)*1.5)),hue=(Math.log2(S.carrier)*47)%360,sp=.4+Math.min(S.beat+S.pulse,20)/20;
+ for(let L=0;L<4;L++){
+  g2.beginPath();g2.strokeStyle=`hsla(${hue+L*38},85%,${58+lv*25}%,${.22+lv*.5})`;
+  const rot=T*sp*(L%2?-.6:.5)+L;
+  for(let i=0;i<=900;i++){
+   const a=i/900*Math.PI*2,ripple=((td[(i*1.13|0)%1024]-128)/128)*R*.12*(playing?1:0);
+   const r=R*(.5+.12*L/3+.28*Math.sin(n*a+T*2*sp+L)*(.6+lv)+.1*Math.sin((n+L+1)*a*2-T))*(1+lv*.35+.03*Math.sin(T*1.7))+ripple;
+   const x=w/2+Math.cos(a+rot)*r,y=h*.45+Math.sin(a+rot)*r;
+   i?g2.lineTo(x,y):g2.moveTo(x,y);
+  }
+  g2.stroke();
+ }
+}
+fit();chips();sync();draw();
+</script></body></html>
